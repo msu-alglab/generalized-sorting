@@ -1,4 +1,4 @@
-THE IDEA OF THIS README IS TO COMMUNICATE WHAT WE DID, AND WHAT ARE OUR PLANS 
+THE IDEA OF THIS README IS TO COMMUNICATE WHAT WE DID, AND WHAT ARE OUR PLANS (repo link https://github.com/msu-alglab/generalized-sorting)
 
 - (Did) How did we generate the results  
 - (Did) What the current lean formalization shows, and how we did it  
