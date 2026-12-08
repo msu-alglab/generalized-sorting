@@ -1,0 +1,1399 @@
+    Generalized Sorting with an Optimal Number of Comparisons
+
+
+
+                                                   Abstract
+          In the generalized sorting problem, an undirected graph G with n vertices and m edges is
+      given, and a hidden total order of its vertices must be recovered by comparisons along edges only;
+      the order is promised to be identifiable, that is, consecutive vertices are adjacent in G. We give a
+      randomized algorithm that always returns the hidden order, runs in polynomial time, and makes
+      O(n log(2 + m/n)) comparisons     in expectation, in particular O(n log n). This is optimal: for all
+      n and m with 5n ≤ m ≤ n2 , some graph with n vertices and m edges forces Ω(n log(2 + m/n))
+                                   
+
+      expected comparisons. The previous best bound was O(n log n log log n).
+          Following the error-isolation approach of Khanna, Putterman and Song and its refinements
+      by Daliri and Mackey and by Mumey, the algorithm predicts the direction of every edge
+      with multiplicative weights over O(log(2 + m/n)) rounds of O(n) expected comparisons each,
+      and then Prepairs the prediction exactly, at a cost of twice the number of wrong predictions
+      plus O( v log(2 + deg v)). In a round the edges fall into classes whose error costs decrease
+      geometrically. Each class learns a correction from the endpoints of sampled errors, with a number
+      of samples proportional to the square root of its error cost. Applying these corrections directly
+      would cost Θ(n) comparisons per class. Instead, a first validation chooses one representative
+      for every local group of edges, and a second validation learns, at every vertex, an order of the
+      representatives of its groups that is shared by all classes; every vertex then applies all corrections
+      with a constant number of comparisons. In the analysis, a sampled record whose deletion would
+      harm the shared order must contribute an arc supporting that order, and the tail of this arc
+      names the one class to which the record is charged.
+
+
+Contents
+1 Introduction                                                                                                 2
+  1.1 The problem and the results . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . .              2
+  1.2 Prior work . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . .           3
+  1.3 Technical overview . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . .             3
+  1.4 Organization . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . .             5
+
+2 Preliminaries                                                                                                6
+  2.1 Tools . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . .          6
+
+3 Prediction by scores                                                                                         7
+
+4 Setting up a round                                                                                           8
+  4.1 Classes, costs and the fitted order . . . . . . . . . . . . . . . . . . . . . . . . . . . . .            8
+  4.2 Copies, small tables and batches . . . . . . . . . . . . . . . . . . . . . . . . . . . . .               9
+
+5 A correction within one class                                                                                10
+
+6 Applying corrections to all classes: validation                                                              13
+
+                                                        1
+7 Assembling the learner                                                                            15
+  7.1 Marks and flags . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . 15
+  7.2 The learner and the proof of Lemma 3.2 . . . . . . . . . . . . . . . . . . . . . . . . . 16
+
+8 Repair                                                                                           17
+
+9 Proof of Theorem 1.1                                                                             18
+
+10 The lower bound                                                                                 20
+
+11 Open problems                                                                                   20
+
+A The constants                                                                                    22
+
+B Proofs of the tools                                                                              22
+
+
+1     Introduction
+1.1   The problem and the results
+Let G = (V, E) be a simple undirected graph with n ≥ 2 vertices and m edges, and let π be a
+total order of V in which every two consecutive vertices are adjacent in G; we write x ≺ y when x
+comes before y. The graph is known and π is not. A comparison names an edge xy ∈ E and reveals
+whether x ≺ y; comparisons of non-adjacent pairs are not allowed. The task is to determine π.
+The condition on consecutive vertices is exactly what makes π identifiable from the answers to all
+comparisons: without it, two consecutive vertices could be swapped without changing any answer,
+and with it, the answers on consecutive pairs form a directed Hamiltonian path that determines
+π. The condition is not inherited by induced subgraphs, so sorting vertex subsets recursively does
+not directly apply. When G is complete this is ordinary sorting. The general problem, generalized
+sorting, was introduced by Huang, Kannan and Khanna [HKK11]. We measure the expected number
+of comparisons over the algorithm’s randomness, in the worst case over G and π.
+
+Theorem 1.1. There is a randomized algorithm that, for every graph G with n ≥ 2 vertices and m
+edges and every order π as above, outputs π with certainty, runs in polynomial time on every run,
+and makes
+                                       O n log(2 + m/n)
+                                                         
+
+comparisons in expectation.
+
+Theorem 1.2. For all n and m with 5n ≤ m ≤ n2 there is a graph with n vertices and m edges on
+                                                      
+
+which every randomized algorithm that always outputs π makes at least 16 n log2 (2+m/n) comparisons
+in expectation for some order π.
+
+Corollary 1.3. Generalized sorting can be solved with O(n log n) comparisons in expectation, in
+polynomial time, which is optimal up to a constant factor already for G = Kn .
+
+   Corollary 1.3 follows from Theorem 1.1, as m < n2 , and from Lemma 10.1, as h(Kn ) = n!
+and log2 n! ≥ n log2 (n/e). The dependence on the density matters below n log n: for example,
+Theorem 1.1 gives O(n) comparisons when m = O(n) and O(n log log n) when m = n(log n)O(1) ,
+and by Theorem 1.2 the latter is optimal in the worst case. For sparse graphs, m < 5n, no lower
+bound of order n holds for all graphs, since a path needs a single comparison. The constants hidden
+
+                                                  2
+in Theorem 1.1 are very large (Appendix A); the theorem is a statement about the growth of the
+query complexity.
+    Every run makes O(n4 ) operations on words of O(log n) bits and reads O(n3 log2 n) random bits,
+and the limit on random draws that bounds the time adds less than one comparison in expectation
+(Section 9). The prediction stage never uses that consecutive vertices are adjacent: on every graph
+whose edges are directed by a total order, it makes O(n log(2 + m/n)) comparisons and wrong
+predictions in expectation.
+
+1.2   Prior work
+Table 1 lists the bounds for arbitrary graphs. Huang, Kannan and Khanna [HKK11] gave
+                                               √
+min(m, Õ(n3/2 )) comparisons, and Õ(min(n np, n/p2 )) for the random graph G(n, p). Kusz-
+                                      √
+maul and Narayanan [KN21] gave Õ( mn), and O(n log(np)) for G(n, p), which they showed to be
+optimal for random graphs; Theorem 1.1 attains the same bound O(n log(2 + m/n)) for every graph.
+Behnezhad and Ferrante [BF26] broke the Õ(n3/2 ) barrier with Õ(n4/3 ) comparisons. Lu, Ren,
+Sun and Zhang [LRSZ21] studied generalized sorting with a prediction of the edge directions and
+showed how to recover π from a prediction with w wrong edges with O(n log n + w) comparisons.
+Building on this, Khanna, Putterman and Song [KPS26] reached O(n log4 n) expected comparisons,
+constructing the prediction by repeated error isolation. Mumey [Mum26] made error isolation run in
+polynomial time, by ordering sampled stars along certified two-edge paths and compressing the list
+greedily, and attained the same bound in polynomial time. Daliri and Mackey [DM26] refined the
+prediction with capped multiplicative weight updates and a sharper error-isolating search, reaching
+O(n log n log log n). The end of Section 1.3 details what we take from these works.
+
+        Reference                           Comparisons            Guarantee   Polynomial time
+        Huang, Kannan, Khanna [HKK11]       min(m, Õ(n3/2 ))      w.h.p.      yes
+                                               √
+        Kuszmaul, Narayanan [KN21]          Õ( mn)                w.h.p.      yes
+        Behnezhad, Ferrante [BF26]          Õ(n4/3 )              w.h.p.      yes
+        Khanna, Putterman, Song [KPS26]     O(n log4 n)            expected    —
+        Mumey [Mum26]                       O(n log4 n)            expected    yes
+        Daliri, Mackey [DM26]               O(n log n log log n)   expected    —
+        This paper                          O(n log(2 + m/n))      expected    yes
+
+Table 1: Upper bounds for generalized sorting on arbitrary graphs with n vertices and m edges.
+“w.h.p.”: the number of comparisons is bounded on every run and the algorithm succeeds with high
+probability; “expected”: the algorithm always succeeds and the bound is on the expected number of
+comparisons; “—”: not shown to run in polynomial time. The bound of this paper is optimal for
+m ≥ 5n (Theorem 1.2).
+
+
+1.3   Technical overview
+In brief. The algorithm guesses a direction for every edge and then corrects the guesses. Guessing
+takes O(log(2 + m/n)) rounds: in each round every undecided edge receives a vote, and an edge is
+decided once its votes lean far enough to one side. A round fits an order to a sample of compared
+edges and looks for the edges on which this order is wrong, generalizing from sampled errors through
+the neighbourhoods of their endpoints. The difficulty is to do this at all levels of confidence with
+O(n) comparisons per round in total; the solution is to share the checking work of all levels at each
+
+
+
+                                                  3
+vertex. The final correction pays two comparisons per wrong guess and, per vertex, a logarithm of
+its degree. The rest of this section gives the details.
+
+Prediction and repair. The algorithm first predicts a direction for every edge and then repairs
+the prediction exactly. The repair (Section 8) is a variant of the one of [LRSZ21, DM26]: from a
+prediction with w wrong edges it recovers π with at most 2w + 4n + 5 v ln(1 + deg v) comparisons
+                                                                        P
+
+in expectation. Counting the work of each vertex by the logarithm of its degree, instead of log n, is
+what makes the repair cost O(n log(2 + m/n)). It therefore suffices to predict with O(n log(2 + m/n))
+comparisons and wrong edges in expectation.
+
+Scores and the potential. Every edge carries an integer score, and in each of J = O(log(2+m/n))
+rounds a learner votes on the direction of every undecided edge; the vote is added to the score, and
+an edge whose score leaves a window shrinking by 18 per round is decided by the sign of its score
+(Section 3). The window takes the place of the capped weight updates and the final majority vote
+of [DM26]. A potential W = e we with we = exp(−η(Aj + ye se )) tracks the edges whose scores
+                               P
+
+are wrong. As in the rounds of [DM26], the learner must make O(n + W ) comparisons per round,
+with wrong votes of total weight at most W/3 + O(n); then the potential stays O(n) in expectation,
+and the prediction costs O(nJ) comparisons and has O(nJ) wrong edges. In a round, the weight of
+an edge depends on its score class i: a wrong vote that follows the current score costs ti , and one
+                                        P √
+that goes against it costs ai ≤ ti , and i ti = O(1) over the classes.
+
+Where an extra factor comes from. A natural learner treats every class on its own: it samples
+errors of the class, learns a correction from them, and applies the correction to every vertex. Learning
+and applying cost Θ(n) comparisons per class, and with many active classes per round this costs
+                                                                              √
+more than O(n). Our learner lowers the cost of learning in class i to O(n ti ), which sums to O(n)
+over the classes, and lowers the cost of applying all corrections to O(n) per round in total.
+
+Learning a correction within a class. As in the rounds of [DM26], a coarse order P , fitted to
+O(n) sampled edges, is followed on every edge where it goes against the current score, since a wrong
+vote there costs only ai . The rest of class i is a residual table Fi of cells oriented by P , whose errors
+(positive cells) cost ti each (Section 4.1). Each vertex is split into left copies and stars of Di ≈ |Fi |/n
+                                                √                                  √
+cells each (Figure 1). A batch of about |Fi | ti /Di uniform cells costs O(n ti ), and whenever the
+class matters it contains N = Θ(n/Di ) errors, the records. From the records the class builds the
+following ingredients, which refine the error isolation of [KPS26, DM26, Mum26] (Section 5):
+
+• flags: every left copy is a pilot independently with probability min(1, h0 /Di ), and a star is flagged
+  if one of its cells with a pilot head is an error;
+• head tests between records, an acyclic graph of certified relations, and a scan that retains at most
+  q = O(n/Di ) stars, each adding many new left copies;
+• bit ranks of left copies by their membership in the retained stars, and a rank correction that flips
+  a cell if its left copy outranks b0 random references of its star, at no cost (Figure 3);
+• marks: left copies with an error at a retained star.
+
+A coverage argument and a generalization bound through hyperplane arrangements show that flags,
+marks and ranks together miss a small fraction of the errors of the class.
+
+
+
+
+                                                     4
+Applying the corrections to all classes. Flags and marks are known only at the sampled
+records, and checking them at every copy would cost Θ(n) per class. Section 6 gives a general
+scheme. Every group (a left copy or a star) has an owner vertex and a list of candidate nodes, each
+positive or negative, revealed by one comparison with the owner, and positives precede negatives
+in a common order (π or its reverse). A first validation in each class reads the full lists of the
+groups of sampled errors and orders the nodes by depth in the resulting graph; the first node of
+each list becomes its representative. A second validation pairs every sampled error’s representative
+with the representative of one random peer group of the same owner, from any class, and orders
+all representatives by depth in one graph shared by all classes. Finally every vertex compares h
+random peers’ representatives and marks each of its groups whose representative precedes the first
+negative one (Figure 4). A leave-one-out argument bounds the expected cost of the errors missed in
+                √
+class i by O(Di ti Ki ), where Ki is the number of nodes of the class; for marks and for flags this is
+     √
+O(n ti ); wrongly marked groups cost a fraction 1/(h + 1) of the light weight. The whole scheme
+           √
+costs O(n ti ) per class and O(n) per round.
+
+The lower bound. Chains of cliques of size about m/n have (m/n)Θ(n) Hamiltonian orders, and
+the information-theoretic bound gives Theorem 1.2 (Section 10).
+
+Relation to prior work. The repair of a predicted orientation is due to Lu, Ren, Sun and
+Zhang [LRSZ21], and Khanna, Putterman and Song [KPS26] built the prediction by repeated error
+isolation. Our rounds reuse much of their machinery and of its refinements in [DM26, Mum26].
+From [KPS26] come the coarse prediction fitted to sampled comparisons, the split of every vertex
+into left and right copies whose degree is at most the average degree rounded up, flags at right copies
+with many sampled errors, and error isolation from the stars of sampled errors: left copies with an
+error there are marked, and edges are removed according to the ranks of left copies under an order
+of the sampled stars. Daliri and Mackey [DM26] fitted the coarse prediction with O(n) samples by a
+shattering argument; ran rounds with two weights per edge, in which the fit is sampled in proportion
+to the lighter weight and a round must miss less than a third of the true weight; and refined error
+isolation into a search with blank slots, references, bit-string ranks and the rule “flagged, marked, or
+outranking every reference”, which they analysed through an ideal ordering, an extra exchangeable
+sample and linear tests. Mumey [Mum26] replaced the search over orders of the sampled stars by
+an order along certified two-edge paths and a greedy compression by neighbourhood coverage; our
+head tests and scan are that construction, and Lemma 5.1 adapts its coverage argument. The repair
+in Section 8 is a variant of [LRSZ21] and of the expected-cost version in [DM26], whose analysis
+already charges each vertex a logarithm of its number of predicted predecessors; we sum these terms
+instead of bounding each by O(log n). New here are the score window with its geometric classes,
+                                 √
+batches of size proportional to ti , flags by pilots, the two validations with one order shared by all
+classes, the dependence on m with the matching lower bound, and the optimal bound in polynomial
+time.
+
+1.4   Organization
+Section 2 collects notation and tools, including a leave-one-out lemma for depth orders. Section 3
+reduces the prediction to a learner for one round. Section 4 sets up a round: classes, the fitted order,
+residual tables, copies and batches. Section 5 learns a correction within one class, Section 6 applies
+such corrections to all classes at once, and Section 7 assembles the learner. Section 8 gives the
+repair, Section 9 proves Theorem 1.1, Section 10 proves Theorem 1.2, and Section 11 discusses open
+problems. Appendix A lists the constants, and Appendix B proves the standard tools of Section 2.1.
+
+                                                   5
+2     Preliminaries
+Throughout, G = (V, E) and π are as in Section 1, n ≥ 2, and m ≥ n − 1 since G contains a
+Hamiltonian path. Table 2 lists the notation used in more than one section. All expectations and
+probabilities are over the randomness of the algorithm, for fixed G and π.
+
+      Symbol                  Meaning                                                                  Defined in
+      x≺y                     x precedes y in the hidden order π                                       §1
+      c, η, J, Aj             c = 3332 , η = 8 ln c, number of rounds, half-width of the score         §3
+                              window in round j
+      se , ye , we , Wj       score, true label, weight of a live edge; potential at the start of      §3
+                              round j
+      ai ≤ ti , ze            the two possible weightsP √ in class i; the label of weightPti           §4.1
+      Γ, A                    Γ = (1 − e−η/2 )−1 ≥ i ti ; total light weight A = e ai(e)               §4.1
+      P, DP                   fitted order; light weight of the edges on which P is wrong              §4.1
+      Fi , fi , Bi , Zi       residual table of class i, its size, its positive cells, Zi =√ti |Bi |   §4.1
+      Di , Nv , mi            copy capacity ⌈fi /n⌉, heads of a star v, batch size ⌊fi ti /Di ⌋        §4.2
+      k, q, N, pi             ⌊τ Di ⌋, bound on retained records, number of records, pilot             §5
+                              probability
+      R, β(x), C ∗            retained records, bit vector of a left copy, ideal correction            §5
+      rep(g), µo , Ki         representative of a group, peer distribution at an owner o, num-         §6
+                              ber of nodes of class i
+      M, F                    the mark system and the flag system                                      §7.1
+      b0 , h, τ, ξ, C0 , h0   constants: references, peers, scan threshold, deviation, records,        §A
+                              pilots
+      εfit , Cfit , D∗ , C1   constants: fit accuracy and size, smallest treated capacity,             §A
+                              threshold for incomplete classes
+
+                                                  Table 2: Notation.
+
+
+2.1   Tools
+Logarithms log are to base 2 and ln is natural. For a family C of subsets of a finite set Ω and
+points ω1 , . . . , ωN ∈ Ω (repetitions allowed), the trace of C ∈ C is (1[ωk ∈ C])k≤N , and ΠC (N ) is
+the largest number of distinct traces over all choices of N points.
+   The following three facts are standard; their proofs, and that of Lemma 2.4, are in Appendix B.
+
+Fact 2.1 (Chernoff; [MU05, Theorem 4.5]). If X is a sum of independent indicators with mean µ,
+then P(X ≤ µ/2) ≤ e−µ/8 .
+
+Fact 2.2 (Sauer–Shelah [Sau72, She72]). If no set of d + 1 points is shattered by C (has all 2d+1
+                            N
+traces), then ΠC (N ) ≤ j≤d j ≤ (eN/d)d for N ≥ d ≥ 1.
+                       P
+
+
+Fact 2.3 (homogeneous linear dichotomies [Cov65]). For vectors z1 , . . . , zN ∈ Rd , the number of
+sign vectors (sgn⟨w, zk ⟩)k≤N ∈ {−1, 1}N realized by vectors w ∈ Rd with ⟨w, zk ⟩ ̸= 0 for all k is at
+              N −1
+most 2 j<d j ≤ j≤d Nj ≤ (eN/d)d for N ≥ d.
+       P              P
+
+
+Lemma 2.4 (uniform deviation). Let D be a probability distribution on Ω, let e1 , . . . , eN be
+independent draws from D, and write D̂N (S) = N1 |{k : ek ∈ S}|. If 0 < ξ ≤ 1 and N ξ 2 ≥ 2, the
+                                                                                     2
+probability that some C ∈ C has D(Ω \ C) > D̂N (Ω \ C) + ξ is at most 2ΠC (2N ) e−N ξ /8 .
+
+
+                                                             6
+Depth orders. In a finite acyclic directed graph, the depth of a node is the number of arcs of a
+longest path starting at it, and the depth order lists the nodes by decreasing depth, ties broken by a
+fixed identifier. If an arc ν → ν ′ is present, ν is deeper than ν ′ and comes before it.
+
+Lemma 2.5 (leave one out). Let X1 , . . . , XM +1 be exchangeable random variables. Fix a node set,
+a set H0 of arcs, a set U of at most K nodes, and a map α from values to sets of arcs with tails
+in U , such that H0 ∪ k∈I α(Xk ) is acyclic for every I ⊆ {1, . . . , M + 1}; let OI be its depth order.
+                       S
+
+Thus OI depends only on the values Xk , k ∈ I, not on their indices. Let E be a set of pairs (value,
+order) such that (Xj , O{1,...,M +1} ) ∈
+                                       / E for every j. Then
+
+                                                                                   K
+                                   P (XM +1 , O{1,...,M } ) ∈ E ≤
+                                                                            
+                                                                                       .
+                                                                                  M +1
+Proof. Let H be the graph for all M + 1 variables. For each node of positive depth, designate one
+arc of H from it to a node of depth one less. If removing the arcs contributed only by Xj keeps
+every designated arc, the depths do not change: they cannot grow when arcs are removed, and the
+designated paths remain. Then the order without Xj is the full order, and (Xj , O{1,...,M +1}\{j} ) ∈
+                                                                                                    / E.
+Otherwise Xj is the only contributor of a designated arc, whose tail lies in U . Each node has at
+most one designated arc, and each designated arc at most one only contributor, so this happens
+for at most K indices j. SinceOI depends only on the values             indexed by I, exchangeability
+gives P (Xj , O{1,...,M +1}\{j} ) ∈ E = P (XM +1 , O{1,...,M } ) ∈ E for every j. Averaging over j, the
+                                                                    
+
+probability in question is M1+1 E #{j : (Xj , O{1,...,M +1}\{j} ) ∈ E} ≤ MK+1 .
+                                                                     
+
+
+
+3    Prediction by scores
+Fix an arbitrary reference orientation of every edge and let ye = 1 if it agrees with π and ye = −1
+otherwise. A vote on e is a value he ∈ {−1, 1}; it is wrong if he ̸= ye . Put
+
+                c = 32
+                    33
+                              η = 8 ln c,            J = logc (2 + m/n) ,                   Aj = (J − j)/8.
+                                                                                  
+                       ,
+
+Every edge has an integer score se , initially 0, and is initially live. In round j = 0, 1, . . . , J − 1 every
+live edge has |se | ≤ Aj (this holds for j = 0 and is maintained below). A learner, constructed in
+Sections 4 to 7, votes on all live edges; then each live edge gets s′e = se + he , and if |s′e | > Aj+1
+the edge is committed to the label sgn s′e and is no longer live; otherwise it stays live with score s′e .
+After round J − 1 every live edge is labelled +1. The labels form the prediction. For the analysis,
+the weight of a live edge at the start of round j is
+
+                              we = exp −η(Aj + ye se ) ,                        Wj =
+                                                                                      X
+                                                                                                we .
+                                                                                       e live
+
+Proposition 3.1 (the score window). Suppose that there are absolute constants K1 , K2 such that in
+every round j and from every state at its start, the learner makes at most K1 (n + Wj ) comparisons
+in expectation, and its votes satisfy
+                                    h                                   i       Wj
+                                                                                   + K2 n.
+                                             X
+                                  E                       we state ≤
+                                        e live, he ̸=ye
+                                                                                3
+
+Then the prediction stage makes O(nJ) comparisons in expectation, and the prediction has O(nJ)
+wrong labels in expectation. Here J ≤ 1 + 33 ln(2 + m/n).
+
+
+                                                                7
+Proof. The bound on J holds because ln c > 1/33. In round j, a live edge with a right vote has
+ye s′e = ye se + 1 and one with a wrong vote has ye s′e = ye se − 1; as Aj+1 = Aj − 81 and eη/8 = c,
+its weight with respect to Aj+1 and s′e is c−7 we or c9 we . An edge committed to a wrong label has
+ye s′e < −Aj+1 , so this weight exceeds 1. Let Rj be the number of edges committed to a wrong label
+in round j. Dropping the committed edges, Wj+1 + Rj ≤ c−7 Wj + (c9 − c−7 ) he ̸=ye we , and the
+                                                                                P
+
+hypothesis gives
+
+      E[Wj+1 + Rj | state] ≤ λWj + κn,         λ = c−7 · 32 + c9 · 13 < 0.978,   κ = (c9 − c−7 )K2 .
+
+Here λ = (2 · 3216 + 3316 )/(3 · 337 · 329 ) = 0.97717 . . . exactly. Initially W0 = m e−ηJ/8 = mc−J ≤ n.
+Hence EWj ≤ n + κn/(1 − λ) for every j, so the learner makes O(nJ) comparisons in total, by the
+hypothesis. At the end, the live edges have |se | ≤ AJ = 0 and weight 1, so the number of wrong labels
+is at most j<J Rj + WJ , whose expectation is at most j<J (λEWj + κn) + EWJ = O(nJ).
+           P                                                    P
+
+
+    The hypothesis mirrors the guarantee of a round in [DM26, §5.4], where capped weight halving
+and a final majority vote play the role of the window. Sections 4 to 7 construct a learner that meets
+it:
+
+Lemma 3.2 (the learner). The learner of Section 7.2 satisfies the hypothesis of Proposition 3.1.
+
+
+4     Setting up a round
+This section and the next three construct the learner of Lemma 3.2. Here we fix the classes and
+their costs, fit a coarse order, define the residual tables on which errors remain to be found, split
+them into copies, and define the batches by which errors are sampled.
+
+Stages of a round.      A round proceeds as follows; Section 7.2 lists the same steps as the learner.
+
+(1) Fit a coarse order P to samples drawn in proportion to the light weights (Section 4.1).
+(2) Form the residual tables of the classes, their copies and their slots (Section 4.2).
+(3) In every class with Di ≥ D∗ , choose the pilots and the references and draw a training batch;
+    from it the class computes its flags, head tests, scan, bit ranks and rank correction (Section 5).
+(4) Run the validation of Section 6 for the marks and for the flags, each with two fresh batches
+    followed by h peers at every vertex (Section 7).
+(5) Vote P (e) on every live edge, except on the cells of complete classes flipped by the rank correction,
+    by the marks or by the flags.
+
+Every batch, every set of peers, and the pilots and references use fresh randomness, independent of
+everything drawn before them.
+    Fix a round j and its starting state; everything in this section is conditional on it. Comparisons
+are cached: repeating one is free and returns the same answer, while every random sample is drawn
+afresh.
+
+4.1   Classes, costs and the fitted order
+For a live edge e with score s the two possible weights are a(s) = e−η(Aj +|s|) and t(s) = e−η(Aj −|s|) ,
+with 0 < a(s) ≤ t(s) ≤ 1. Let ze = − sgn se for se ̸= 0 and ze = 1 for se = 0; then we = t(se ) if
+
+
+                                                    8
+ye = ze and we = a(se ) otherwise. Group the live edges into classes by |se |; class i has costs ai ≤ ti .
+As |se | ranges over the integers in [0, Aj ],
+
+                X√                                     1          334      1185921
+                                   e−ηr/2 = Γ :=             =           =         < 8.64.                 (1)
+                             X
+                      ti ≤
+                 i           r≥0
+                                                   1 − e−η/2   334 − 324    137345
+
+Let A = e live ai(e) ≤ Wj . A wrong vote on an edge of class i costs ti if it is −ze and ai if it is
+          P
+
+ze . This bookkeeping, with two weights per edge and the heavier label ze , is that of the rounds
+of [DM26, §5.4].
+
+The fit. Draw ⌈Cfit n⌉ independent live edges, each with probability proportional to ai(e) , compare
+them, and let P be a topological order of the sampled directions (ties by identifier); this is the fit
+of [DM26, §5.4], and the proof of Lemma 4.1 follows their shattering argument [DM26, §2.3]. Write
+P (e) for the label that P gives to e, and DP = {ai(e) : e live, P (e) ̸= ye }.
+                                               P
+
+
+Lemma 4.1. EDP ≤ 2εfit A for the constants of Appendix A.
+
+Proof. For an order σ let Cσ be the set of live edges on which σ is right. A set S of edges containing
+a cycle is not shattered: orient the cycle cyclically; an order whose trace on the cycle marks an edge
+as right exactly when its cyclic orientation is true would orient the cycle cyclically. So shattered sets
+are forests, with at most n − 1 edges, and by Fact 2.2 Π(2N ) ≤ (2eN/(n − 1))n−1 ≤ (5eCfit )n for
+N = ⌈Cfit n⌉, using n ≥ 2 and Cfit ≥ 2. The order P is right on every sampled edge, so Lemma 2.4,
+                                                                                                          2
+with the distribution proportional to a and ξ = εfit , gives P(DP > εfit A) ≤ 2(5eCfit )n e−Cfitnεfit /8 ≤
+εfit , by the choice of Cfit : the logarithm of the middle term is ln 2 − n Cfit ε2fit /8 − ln(5eCfit ) , where
+the bracket exceeds 78 for the constants of Appendix A, while ln εfit > −32. Lemma 2.4 applies
+since N ε2fit ≥ Cfit ε2fit > 1200. As DP ≤ A, EDP ≤ 2εfit A.
+
+Residual tables. The learner votes P (e) on every live edge, except on a set of edges that it flips
+(votes −P (e)). On edges with P (e) = ze it never flips; these cost at most DP . Let Fi , the residual
+table of class i, be the set of live edges of class i with P (e) = −ze , and fi = |Fi |. Write a member
+of Fi as a cell (x, y), where P puts x (the left endpoint) before y (the right endpoint). The cell is
+positive if y ≺ x, that is, if P is wrong on it, and negative otherwise. Let Bi be the positive cells
+and Zi = ti |Bi |, Z = i Zi ≤ Wj . A positive cell left unflipped (a missed target) costs ti , a negative
+                        P
+
+cell flipped costs ai , and the others cost nothing. Positive cells are errors of P , so
+
+                                                                                                           (2)
+                                               X
+                                                       ai |Bi | ≤ DP .
+                                                   i
+
+
+
+4.2    Copies, small tables and batches
+Fix a class i with Fi ̸= ∅ and put Di = ⌈fi /n⌉. For each vertex, split the cells of Fi in which it is
+the left endpoint into as few groups of at most Di cells as possible (⌈d/Di ⌉ groups for d cells), its
+left copies, and likewise the cells in which it is the right endpoint into right copies, or stars. Each
+cell has one left copy, its head, and one star. There are at most fi /Di + n ≤ 2n left copies and as
+many stars. Write p(x) for the vertex of a copy x. The cells of a star v have distinct left endpoints,
+hence distinct heads; let Nv be the set of these heads. A star has Di slots: the first |Nv | hold the
+members of Nv in a fixed order and the others are blank. Every left copy has at most Di cells; see
+Figure 1. These copies are those of [KPS26, §3.2], and slots with blanks are used as in [DM26, §4.1].
+
+
+                                                           9
+                   v1    v2    v3     v4      v5
+              x1   −     −            +
+                                                     rows: left copies (at most Di cells each)
+              x2   +           −      −
+                                                     columns: stars; the cells of a star are its
+              x3   −                  −              heads Nv , filling slots 1, . . . , |Nv | of Di
+              x4         −     +              −      +: positive cell (an error of P , cost ti )
+              x5               −      −       +      −: negative cell (cost ai if flipped)
+              x6   −                          −
+
+Figure 1: A residual table Fi as an incidence array of left copies and stars. Every cell is an edge
+oriented by the fitted order P ; it is positive if P is wrong on it. A vertex with d cells on one side
+has ⌈d/Di ⌉ copies on that side.
+
+
+Small tables. If Di < D∗ , the learner flips nothing in Fi ; this costs at most ti fi ≤ D∗ nti , and at
+most D∗ Γn over all such classes by (1). From now on Di ≥ D∗ ≥ 2, and then fi > n(Di − 1) gives
+
+                                          nDi ≤ 2fi ,       Di ≤ n.                                       (3)
+                           √
+Batches. Let mi = ⌊fi ti /Di ⌋, computed exactly by comparing squares. A batch at class i is mi
+independent uniform cells of Fi , each compared; its positive cells are its records. A batch at every
+                        P √
+class costs at most n i ti ≤ Γn. Given their positions, the records are independent and uniform
+on Bi ; in particular, given that there are at least N records, the first N are. The expected number
+                            √                     √
+of records is mi |Bi |/fi ≤ ti |Bi |/Di = Zi /(Di ti ), and at most mi . Finally
+
+                                              ti fi     √
+                                                    < Di ti .                                             (4)
+                                             mi + 1
+
+5    A correction within one class
+This section learns, from the errors found by one batch, a rule that would flip most errors of a class
+if it could be evaluated everywhere. Part of the rule, the rank correction, costs nothing to apply.
+The other two parts, flags and marks, are applied to all classes at once in Sections 6 and 7.1.
+     The rule refines the error isolation of [KPS26]. Marks, references, bit ranks and the ideal
+correction follow the search of [DM26, §4]; the head tests and the scan are the star compression
+of [Mum26, Lemma 3], which replaces the search over orders of the sampled stars in [KPS26, DM26];
+flags by pilots and the use of batches are new. Lemma 5.1 shows that the rule covers almost every
+sampled error, Lemma 5.2 that it then covers almost every error of the class, and Lemma 5.3 bounds
+its light cost and the comparisons of training.
+     Fix a class with D = Di ≥ D∗ . With the constants τ, b0 , h0 , C0 of Appendix A, put
+                                   j 2n k
+        k = ⌊τ D⌋ ≥ 1,        q=             ≥ 1,       N = ⌈C0 (q + 1)⌉,           pi = min(1, h0 /D).
+                                    k+1
+As k + 1 > τ D and n ≥ D,
+                                      3n                 4C0 n               2n
+                              q+1≤       ,          N≤         ,      Dq <      .                         (5)
+                                      τD                  τD                  τ
+
+
+
+                                                     10
+                                 record ej                  head test                    record el
+                               (positive cell)            (negative cell)              (positive cell)
+                     p(vj )                      p(xj )                      p(vl )                      p(xl )
+
+
+
+                    record j                                                record l
+                                             arc j → l
+
+
+Figure 2: A head test. The records ej = (xj , vj ) and el = (xl , vl ) are positive cells, so p(vj ) ≺ p(xj )
+and p(vl ) ≺ p(xl ). If xj ∈ Nvl and the cell of xj at vl is negative, then p(xj ) ≺ p(vl ), and the
+arc j → l records p(vj ) ≺ p(vl ), although p(vj ) and p(vl ) need not be adjacent. Solid arrows are
+compared edges and point forward in π.
+
+
+Pilots and flags. Every left copy independently becomes a pilot with probability pi . A star is
+flagged if one of its heads that is a pilot has a positive cell at it. A star has at most pi D ≤ h0 pilots
+in expectation, and a star with r positive cells is unflagged with probability (1 − pi )r , as its positive
+cells have distinct heads.
+
+Training. Draw a batch, the training batch. If it has fewer than N records, the class is incomplete
+and the learner flips nothing in Fi . Otherwise the class is complete; let e1 , . . . , eN be the first N
+records, ej = (xj , vj ) with head xj and star vj , and compute the flags of the stars vj . A record is
+flagged if its star is.
+    Head tests. For every two unflagged records j ̸= l with xj ∈ Nvl , compare the cell of xj at vl ,
+and add the arc j → l if it is negative. Then p(vj ) ≺ p(xj ) ≺ p(vl ) (Figure 2), so the arcs increase
+the position of p(v· ) in π and form an acyclic graph.
+    Scan. Go through the unflagged records in a topological order of the arcs (ties by index) with a
+set Y of left copies, initially empty: retain record j if |Nvj \ Y | > k, and then add Nvj to Y . Let
+R = (r1 , . . . , rϱ ) be the retained records in scan order. Each retention adds more than k of at most
+2n left copies, so ϱ ≤ q.
+    Ranks and the rank correction. The bit vector of a left copy x is β(x) = (1[x ∈ Nvr1 ], . . . , 1[x ∈
+Nvrϱ ]); x ranks above x′ if β(x) is lexicographically smaller, or equal with a smaller identifier of
+x. Blank slots rank below every left copy. Every star independently chooses b0 uniform slots, its
+references. The rank correction flips a cell (x, v) if x ranks strictly above the content of every
+reference of v; it needs no comparisons (Figure 3).
+    Marks. A left copy x is marked if its cell at vr is positive for some retained r. The ideal correction
+C ∗ consists of the cells at flagged stars, the cells of marked left copies, and the cells flipped by the
+rank correction. Only its rank part is computed here; Section 7.1 computes approximations of the
+other two parts.
+    Lemma 5.1 adapts the coverage argument of [Mum26, Lemma 3] to records and references, and
+Lemmas 5.2 and 5.3 adapt the analysis of [DM26, §4.2].
+
+Lemma 5.1 (coverage). Let the class be complete. A record that is flagged, retained, or has a
+marked head lies in C ∗ . Every other record ej has at most k slots of vj holding left copies that rank
+                                                       / C ∗ ) ≤ b0 k/D ≤ b0 τ .
+at least as high as xj ; so, over the references, P(ej ∈
+
+Proof. A retained record is positive, so its head is marked. Let ej be unflagged, not retained, with
+xj unmarked, and let Yj be the set Y when j is scanned. If xj ∈ Nvr for a retained r scanned before
+j, the cell of xj at vr was tested: positive would mark xj , and negative would put j before r. So
+
+
+                                                              11
+                                 left copy    v r1   v r2      v r3
+                                    x5         0      0            0   highest rank
+                                    x2         0      0            1
+                                    x7         0      1            0
+                                    x6         0      1            1
+                                    x1         1      0            0
+                                    x3         1      1            0   lowest rank
+
+Figure 3: Bit ranks. The retained stars vr1 , vr2 , vr3 are listed in scan order, and a left copy’s bit
+vector records its membership in them; copies are ranked by their bit vectors, 0 before 1. The head
+of a record skipped after r1 and not marked lies in no star retained before it, so its vector starts
+with 0, and it ranks above every copy covered earlier, such as x1 and x3 . Only the at most k new
+members of its star can rank at least as high, so b0 random references of the star flip its cell with
+probability at least 1 − b0 k/Di .
+
+
+xj ∈/ Yj , and β(xj ) is 0 at every retained position scanned before j, while every z ∈ Yj has a 1 at
+one of them and therefore ranks strictly below xj . So the left copies of Nvj ranking at least as high
+as xj lie in Nvj \ Yj , which has at most k elements as j was not retained. A reference prevents the
+flip only if it falls on one of these slots.
+
+    The retained records and their order depend on the training records, so C ∗ is not a rule fixed
+before the sample. Lemma 5.2 therefore bounds all candidate rules C(I, σ) at once: for each set I
+of at most q records it conditions on the records at I, never on the event that the scan retains them,
+and it covers all orders σ of I by one count of sign vectors (Fact 2.3), without a factor q!.
+
+Lemma 5.2 (generalization). Conditional on completeness, E|Bi \ C ∗ | ≤ ε1 |Bi | with ε1 = 2b0 τ +
+ξ + δgen , where ξ and δgen are given in the proof.
+
+Proof. Fix the pilots and the references; they are independent of the records, and they determine
+the flags. For a set I ⊆ {1, . . . , N } with |I| ≤ q, given the records at I, and an ordering σ of I, let
+C(I, σ) be defined as C ∗ with retained list σ. On a complete run C ∗ = C(I ∗ , σ ∗ ) for the retained
+set I ∗ and the scan order σ ∗ .
+     Traces. Fix I and the records at I; then the marks are fixed and only σ varies. Give the left
+copies distinct numbers κx ∈ (0, 1), larger for smaller identifiers; for σ = (r1 , . . . , r|I| ) let wσ ∈ R1+|I|
+have first coordinate 1 and coordinate 2|I|−l+1 at rl ; and let ϕ(x) = (κx , (1 − 1[x ∈ Nvr ])r∈I ). Each
+weight 2|I|−l+1 exceeds the sum of the later ones plus 1, so x ranks strictly above a left copy z
+under σ exactly when ⟨wσ , ϕ(x) − ϕ(z)⟩ > 0, and this is never 0. Whether a cell (x, v) lies in C(I, σ)
+is fixed if v is flagged or x is marked; otherwise it is the conjunction over the references of v of
+conditions that are fixed (blank: true; x itself: false) or of this form. On s cells that is at most b0 s
+vectors in Rq+1 , so by Fact 2.3 the family {Bi ∩ C(I, σ)}σ has Π(s) ≤ (eb0 s/(q + 1))q+1 .
+     Deviation. Given the records at I, the other N − |I| ≥ N − q records are independent and
+uniform on Bi . Lemma 2.4 with ξ = 36       1
+                                              and a union bound over the at most (eN/q)q sets I show
+that, except with probability
+                                                      2eb N q+1                2
+                                                               0
+                                δgen ≤ (eN/q)q · 2                     e−(N −q)ξ /8 ,
+                                                       q+1
+
+every C(I, σ) misses a fraction of Bi at most ξ plus the fraction of the records outside I that it
+misses. As N ≤ (C0 + 1)(q + 1) and N − q ≥ (C0 − 1)(q + 1), ln δgen ≤ ln 2 + q ln(3eC0 ) + (q +
+
+
+                                                          12
+                                       Second validation (all
+    First validation (each class).                                         Deployment (each vertex o).
+                                       classes).
+    A record reads its group’s whole                                       Read h random peers’ repre-
+                                       A record reads its representa-
+    list; arcs go from positive to                                         sentatives; mark every group
+                                       tive and one random peer’s; an
+    negative nodes; rep(g) is the                                          whose representative precedes
+                                       arc goes from positive to nega-
+    first node of Sg by depth.                                             the first negative one in O.
+                                       tive; one depth order O.
+
+
+
+                              representatives of the groups of one owner o, from all classes:
+                              filled: positive; hollow: negative; ringed: representative of a sampled peer
+
+                                                                                                     O
+
+                                              marked
+
+Figure 4: Applying a correction to all classes. The first validation chooses a representative for every
+group, the second learns one order of all representatives, and the deployment cuts the representatives
+of each owner at the first negative one among h sampled peers. With the true order, positives
+come first, so every positive group is marked; the validations bound the cost of inversions, and the
+sampling bounds the weight of negative groups that are marked.
+
+
+1)[ln(2eb0 (C0 + 1)) − (C0 − 1)ξ 2 /8]. This equals ln 2 − ln(3eC0 ) + (q + 1)β with β = ln(3eC0 ) +
+ln(2eb0 (C0 + 1)) − (C0 − 1)ξ 2 /8 < −15, so it decreases in q, and at q = 1 it is less than −45 < ln 36
+                                                                                                      1
+                                                                                                         .
+Lemma 2.4 applies since (N − q)ξ ≥ 2(C0 − 1)/36 > 800.
+                                      2                 2
+
+    Expectation. For C ∗ = C(I ∗ , σ ∗ ), the fraction of records outside I ∗ that it misses is at most
+twice the fraction µ̂ of all records that it misses, since N − q ≥ N/2. By Lemma 5.1, conditional on
+everything but the references, each record is missed with probability at most b0 τ , so Eµ̂ ≤ b0 τ .
+
+Lemma 5.3 (costs). For a complete class, the expected number of cells flipped by the rank correction
+is at most 4fi /(b0 +1), and the expected number of cells of marked left copies is at most 8C0 fi /(eτ h0 ).
+Training (batch, flags and head tests) makes at most (1 + h0 )mi + Zi comparisons in expectation.
+
+Proof. At a star, the expected number of slots ranking strictly above all b0 references is D times the
+probability that the first of b0 + 1 independent uniform slots ranks strictly above the others, at most
+D/(b0 + 1); there are at most 2n stars, and 2nD ≤ 4fi . A marked left copy has a positive cell at the
+star of an unflagged record. The pilots are independent of the records, and a star with r positive
+cells is unflagged with probability (1 − pi )r ; if pi < 1 then r(1 − pi )r ≤ re−rh0 /D ≤ D/(eh0 ), and if
+pi = 1 an unflagged star has r = 0. So at most N D/(eh0 ) left copies are marked in expectation, each
+with at most D cells, and N D2 ≤ 4C0 nD/τ ≤ 8C0 fi /τ . The flags cost at most h0 per record star
+in expectation, and there are at most mi records. A head test belongs to an ordered pair of trials of
+the batch with the second positive and the head of the first among the at most D left copies of its
+star, each with at most D cells; so there are at most m2i |Bfii | Dfi ≤ ti |Bi | = Zi in expectation.
+                                                                    2
+
+
+
+
+6    Applying corrections to all classes: validation
+The marks and flags are known only at sampled records, and computing them for every copy would
+                                                                              √
+cost Θ(n) per class. The following scheme applies such a rule at a cost of O(n ti ) per class plus
+O(n) per round; Figure 4 summarizes it.
+
+
+
+                                                     13
+                       all records                                 one record deleted
+             3         2         1         0                2          1        1         0
+
+             z         a         b         c                z          a        b         c
+
+           class k   class i                             class k     class i
+
+
+Figure 5: The charging in Lemma 2.5 and in the proof of Lemma 6.1(c). Numbers are depths, and
+every node of positive depth has one designated arc (blue) to a node of depth one less. Deleting a
+record changes the depth order only if the record was the only contributor of a designated arc, here
+a → b (dashed). The depths of a and of z change, and z may lie in another class, but the record is
+charged to the tail a of the lost arc. Every node is the tail of at most one designated arc, so the Ki
+nodes of class i are charged for at most Ki deletions.
+
+    The scheme of this section applies a rule of the following form to all classes at once: a group is
+to be marked if some node of its list is positive. It is stated abstractly, and Section 7.1 instantiates
+it for marks and for flags.
+
+Systems. A system consists of a set of classes, a strict order ◁ of V , equal to π or to its reverse,
+and groups g, each with a class i(g) of the system, an owner o(g) ∈ V , a weight lg > 0 and a list Sg
+of nodes. For every class i of the system, every cell c of Fi belongs to exactly one group g(c), which
+has class i; and g lg ≤ A. Batches and records below are drawn only at the classes of the system.
+                  P
+
+A node ν has a class and a vertex p(ν); if ν ∈ Sg , it has the class of g, and o(g)p(ν) is an edge. The
+label of ν at g is positive if p(ν) ◁ o(g) and negative otherwise, and one comparison reveals it. A
+group is ideally marked if some node of its list is positive at it. Let Ki be the number of nodes of
+class i. All these data are fixed before the validation and independent of its randomness. Every arc
+added below goes from ν to ν ′ with p(ν) ◁ o ◁ p(ν ′ ) for an owner o, so all graphs are acyclic.
+
+First validation. For every class i draw a fresh batch. For each record c, compare the owner of
+g(c) with every node of Sg(c) , and add an arc from each positive node of Sg(c) to each negative one.
+In each nonempty list Sg , the first node in the depth order of the resulting graph on the nodes of
+class i is the representative rep(g).
+
+Second validation. For an owner o, let Go be the set of groups with owner o that have a
+representative, over all classes, and µo the distribution on Go proportional to lg . For every class
+draw a fresh batch. For each record c whose group g has a representative, compare its owner o with
+p(rep(g)), draw a peer g ′ from µo independently, and compare o with p(rep(g ′ )). If rep(g) is positive
+and rep(g ′ ) is negative, add the arc rep(g) → rep(g ′ ). Let O be the depth order of the resulting
+graph on all nodes. Two groups g, g ′ ∈ Go with positive and negative representatives are inverted if
+rep(g) does not come before rep(g ′ ) in O.
+
+Deployment. At every owner o with Go ̸= ∅, draw h independent peers from µo and compare o
+with their representatives’ vertices. Mark every g ∈ Go whose representative comes, in O, strictly
+before the first negative representative of a peer (every g ∈ Go if there is none).
+Lemma 6.1 (validation). (a) A marked group with a positive representative is ideally marked. (b)
+The marked groups with negative representatives have expected total weight at most A/(h + 1). (c)
+For every class i, the expected number of cells of Bi whose group is ideally marked but not marked
+                                                                                √
+is at most (h + 1)fi Ki /(mi + 1), so their expected cost is less than (h + 1)Di ti Ki .
+
+                                                  14
+Proof. (a) holds by definition. (b) Fix o and O, and let Lo = g∈Go lg . A group with a negative
+                                                                   P
+
+representative is marked exactly when every peer with a negative representative has it strictly after
+rep(g). With one more peer g0′ , the sum of lg P(g marked)/Lo over these groups is the probability
+that g0′ has a negative representative strictly before those of all other peers; at most one of the h + 1
+exchangeable peers has this property, so the probability is at most 1/(h + 1). Sum over o.
+    (c) An ideally marked group has a nonempty list, hence a representative. A cell c ∈ Bi of an
+ideally marked group g that is not marked has a negative representative, or a positive one and one
+of the h peers of its owner with a negative representative inverted with g. First, apply Lemma 2.5
+to the mi cells of the first validation of class i together with a uniform cell c of Fi , with H0 = ∅, U
+the nodes of class i, and E the event that the cell lies in Bi , its group is ideally marked, and the
+first node of its list is negative. With the full graph, a cell of Bi of an ideally marked group has
+contributed arcs from all positive nodes of its list to all negative ones, so the first node is positive
+and E fails. Hence a uniform cell of Fi is of the first kind with probability at most Ki /(mi + 1).
+Second, condition on the records and peers of the other classes, whose arcs form H0 , and apply
+Lemma 2.5 to the mi pairs (cell, peer) of class i together with a uniform cell c with a peer drawn
+from µo(g(c)) : a pair contributes at most one arc, with tail of class i (Figure 5), and E is the event
+that the cell is in Bi , the representatives are positive and negative, and the groups are inverted.
+With the full graph the arc is present, so E fails. Each of the h deployed peers is distributed as
+such a peer, independently of the validation; so each gives at most Ki /(mi + 1). The last bound
+is (4).
+
+Lemma 6.2 (cost of validation). Apart from reading the lists, the scheme makes at most 4Γn + hn
+comparisons. Reading the lists in the first validation costs at most g (mi ng /fi )|Sg | in expectation,
+                                                                    P
+
+where ng is the number of cells of g.
+
+Proof. Two batches per class cost 2Γn; each record of the second validation costs two more
+comparisons; the deployment costs h per owner. A group is visited by a record of the first validation
+with probability at most mi ng /fi .
+
+
+7     Assembling the learner
+7.1    Marks and flags
+The classes of both systems are the complete classes.
+
+The mark system M. Let ◁ be π. The groups of class i are its left copies x, with owner p(x),
+weight ai times their number of cells, and one node in Sx for each retained r with x ∈ Nvr , of vertex
+p(vr ). The label of that node is positive exactly when the cell of x at vr is positive, so the ideally
+marked groups are the marked left copies, and Ki = ϱ ≤ q. By Lemma 6.2 and (5), the lists cost at
+       P √           √           √
+most x ti |Sx | ≤ ti Dq < 2n ti /τ , and by Lemma 6.1(c) the marked left copies left unmarked
+                            √
+cost less than i (h + 1)Di ti q < 2(h + 1)Γn/τ .
+               P
+
+
+The flag system F. Let ◁ be the reverse of π. The groups of class i are its stars v, with owner
+p(v), weight ai times their number of cells, and list the pilots in Nv ; there is one node for each pilot
+x, of vertex p(x). The label of x at v is positive exactly when p(v) ≺ p(x), that is, when the cell
+(x, v) is positive; so the ideally marked groups are the flagged stars. Ki is the number of pilots, with
+EKi ≤ 2nh0 /Di , fixed before the validation. Lists have expected size at most h0 , so by Lemma 6.2
+they cost at most h0 v mi nv /fi = h0 mi , and by Lemma 6.1(c) the flagged stars left unmarked cost
+                        P
+
+
+
+                                                   15
+        Step                                                  Expected comparisons   Shown in
+        Fit                                                   ⌈Cfit n⌉               Section 4.1
+        Training batches                                      Γn                     Section 4.2
+        Flags of the training records                         h0 Γn                  Lemma 5.3
+        Head tests                                            Z                      Lemma 5.3
+        Validation batches, two in each system                4Γn                    Lemma 6.2
+        Representatives and peers in the second validations   4Γn                    Lemma 6.2
+        Lists in the first validation of marks                2Γn/τ                  Section 7.1
+        Lists in the first validation of flags                h0 Γn                  Section 7.1
+        Deployment in both systems                            2hn                    Lemma 6.2
+
+Table 3: Expected comparisons in one round of the learner, over all classes. Cached answers only
+lower them.
+
+                           √
+less than i (h + 1)Di ti · 2nh0 /Di ≤ 2(h + 1)h0 Γn. A star with r positive cells is flagged with
+             P
+
+probability at most pi r ≤ h0 r/Di and has at most Di cells, so flipping all flagged stars costs at most
+   i h0 ai |Bi | ≤ h0 DP in expectation, by (2).
+P
+
+
+7.2   The learner and the proof of Lemma 3.2
+L1. Fit P . Vote P (e) on every live edge except the cells flipped in L4.
+L2. In every class with Di ≥ D∗ , choose the pilots and train.
+L3. Run the validation scheme for M and for F, with independent randomness.
+L4. In every complete class, flip the cells chosen by the rank correction, the cells of the left copies
+    marked by M, and the cells of the stars marked by F.
+
+
+Proof of Lemma 3.2. Comparisons. Table 3 lists the comparisons of a round. As Z ≤ Wj , their
+sum is at most K1 (n + Wj ).
+   A wrong vote is either a missed target, which costs the heavy weight ti , or a wrong vote of light
+weight: on an edge with P (e) = ze , or on a flipped negative cell. We bound the two kinds separately.
+Every bound below holds for each fitted order P ; only the last step averages over P .
+   Heavy error: what can still be missed. The classes with Di < D∗ cost at most D∗ Γn (Section 4.2).
+                                                      √                                          √
+An incomplete class costs Zi . Those with Zi < C1 n ti cost at most C1 Γn in total. If Zi ≥ C1 n ti ,
+the number of records of the training batch has mean
+                                 √
+                      mi |Bi |      ti |Bi |        Zi          C n
+                 µ=            ≥             −1=     √ − 1 ≥ 1 − 1 ≥ 2N + 31
+                         fi          Di           Di ti          Di
+by (5) and C1 = 8C0 /τ + 32, so by Fact 2.1 the class is incomplete with probability at most
+e−31/8 < 36
+          1
+            , and these classes cost at most Z/36. In a complete class, a missed target lies outside
+C , which costs at most ε1 Zi by Lemma 5.2, or at a marked left copy or a flagged star that its
+  ∗
+
+system left unmarked, which costs at most 2(h + 1)(1 + h0 )Γn/τ over all classes (Section 7.1). So
+the missed targets cost at most
+                                   1                    2(h + 1)(1 + h0 )Γn
+                             ε1 +      Z + (D∗ + C1 )Γn +                     .
+                                    36                             τ
+   Light error: what can be flipped wrongly. The edges with P (e) = ze cost at most DP . A flipped
+negative cell is flipped by the rank correction, which costs at most 4ai fi /(b0 + 1) (Lemma 5.3),
+
+                                                     16
+or lies in a group marked by a system. Marked groups with negative representatives cost at most
+A/(h + 1) in each system (Lemma 6.1). Marked groups with positive representatives are ideally
+marked: marked left copies, costing at most 8C0 ai fi /(eτ h0 ) (Lemma 5.3), and flagged stars, costing
+at most h0 DP in total (Section 7.1). As i ai fi ≤ A, the light error is at most
+                                         P
+
+                               h      4    8C0    2 i
+                             A           +     +      + (1 + h0 )DP .
+                                   b0 + 1 eτ h0 h + 1
+    Total. Averaging over P with EDP ≤ 2εfit A (Lemma 4.1), the expected wrong weight is at most
+                    h                     4    8C0    2 i    h      1i
+                  A (1 + h0 )2εfit +         +     +      + Z ε1 +     + K2 n,
+                                       b0 + 1 eτ h0 h + 1          36
+
+with K2 = (D∗ + C1 )Γ + 2(h + 1)(1 + h0 )Γ/τ . Each bracket is at most 19 by Appendix A, and
+A, Z ≤ Wj .
+
+
+8    Repair
+A prediction assigns a direction to every edge; it need not be acyclic. Let w be the number of edges
+whose predicted direction is wrong. For a vertex u, let Nu be the set of neighbours that the prediction
+puts before u; every edge lies in exactly one set Nu , so u |Nu | = m. Before(x, y) compares the edge
+                                                         P
+
+xy, or reuses its answer, and says whether x ≺ y. The algorithm below follows [LRSZ21, DM26].
+
+Algorithm R. Keep a set A of admitted vertices, initially empty, and a set of recorded directed
+edges. For x, y ∈ A write x ≺A y if a path of recorded edges inside A leads from x to y; a subset
+of A is a chain if its members are pairwise comparable under ≺A . For each vertex u keep a set
+Tu ⊆ Nu , initially Nu , and a witness Qu , initially empty. Fix distinct identifiers, and for each
+u choose, independently and uniformly at random, an order of Nu and an order of the pairs of
+elements of Nu . A witness {x} expires when x ∈ A, and a witness {x, y} expires when x and y are
+comparable under ≺A . Repeat until A = V :
+
+R1. Empty every expired witness. Let u ∈
+                                       / A be the vertex of least identifier with Qu = ∅.
+R2. If Tu is a chain in A: if it has a last element x and Before(u, x), remove x from Tu ; otherwise
+    record x → u for all x ∈ Tu and u → x for all x ∈ Nu \ Tu , and add u to A.
+R3. Otherwise let Q = {x} for the first x ∈ Tu \ A in the order of Nu , if there is one; else let Q
+    be the first pair of elements of Tu , in the order of the pairs, that is not comparable under ≺A .
+    Remove from Tu every x ∈ Q with Before(u, x). If none was removed, set Qu = Q.
+
+Finally output the vertices in an order compatible with the recorded edges.
+
+Theorem 8.1. Algorithm R outputs π on every run, runs in polynomial time, and makes at most
+2w + 4n + 5 u ln(1 + su ) ≤ 2w + 4n + 5n ln(1 + m/n) comparisons in expectation, where su = |Su |
+            P
+
+and Su is the set of elements of Nu that truly precede u.
+
+Proof. An element leaves Tu only after a comparison shows that it follows u, so Su ⊆ Tu always.
+   Recorded edges are true, and every edge inside A is recorded. When u is admitted, Tu is a chain
+in A, so Tu ⊆ A, and it is empty or has a last element x with x ≺ u. By induction the recorded
+paths inside A are true, so all of Tu precedes u; and the elements of Nu \ Tu were shown to follow u.
+So all edges between u and Nu are recorded with their true directions when u is admitted. Every
+
+
+                                                  17
+edge lies in Nu for one of its endpoints u, so it is recorded once that endpoint is admitted; in
+particular every edge inside A is recorded.
+    Ready vertices. Call u ∈ / A ready if Su is a chain in A. The first vertex of π outside A is ready,
+because all its predecessors in π are in A and consecutive ones are joined by recorded edges. A
+witness consists of elements that were compared and kept, hence of elements of Su ; so a ready vertex
+has no unexpired witness, and the vertex chosen in R1 exists. When a ready vertex is treated in R3,
+Q ̸⊆ Su , so an element is removed. A vertex is admitted only if Tu is a chain whose last element
+precedes u, which forces Tu = Su ; so only ready vertices are admitted.
+    Termination and correctness. Every iteration removes an element of some Tu , admits a vertex,
+or stores a witness. Between two admissions nothing expires, so each vertex stores at most one
+witness between two admissions, and there are at most m + n + n2 iterations. The ready vertex of
+least identifier is treated after finitely many iterations, since vertices of smaller identifier are not
+ready and each of their treatments removes an element or silences them; and each of its treatments
+removes an element or admits it. So the next vertex admitted is always the ready vertex of least
+identifier. At the end all edges are recorded with their true directions, and the only compatible
+order is π, because consecutive vertices of π are adjacent.
+    The admissions do not depend on the random orders. Whether a vertex is ready depends only on
+A, and the next vertex admitted is the ready one of least identifier. So the sequence of admissions,
+and for every pair x, y the number γ(x, y) of admissions after which x and y are first both in A and
+comparable, are determined by G, π and the prediction.
+    Counting. An iteration that removes an element makes at most two comparisons, and at most
+w iterations remove one, since each removal exposes a wrong prediction and each wrong edge is
+removed once. An admission makes at most one comparison, storing a witness {x} makes one, and
+storing a witness {x, y} makes two. Fix u and let Hs = 1 + 12 + · · · + 1s , with H0 = 0. When {x}
+becomes a witness of u, x ∈ Su \ A and every element of Su before x in the order of Nu is in A; so
+the admission time of x is a strict record of the admission times along the order of Nu restricted
+to Su , which is uniformly random. Each x becomes a witness of u at most once, and position s
+of a uniformly random order holds a strict record with probability at most 1/s; so the expected
+number of such witnesses is at most H|Su | . When a pair {x, y} becomes a witness of u, both are
+in Su and all earlier pairs of Su are comparable; so γ(x, y) is a strict record along the order of the
+pairs of Su , and the expected number of such witnesses is at most H(|Su |) . As Hr ≤ 1 + ln(1 + r)
+                                                                           2
+and 1 + 2s ≤ (1 + s)2 , the witnesses of u cost at most Hsu + 2H(su ) ≤ 3 + 5 ln(1 + su ) comparisons
+          
+                                                                  2
+in expectation. So the expected number of comparisons is at most 2w + n + 3n + 5 u ln(1 + su ),
+                                                                                       P
+
+and u ln(1 + su ) ≤ n ln(1 + m/n) by concavity, as u su ≤ m. Each iteration takes polynomial
+     P                                                 P
+
+time.
+
+
+9    Proof of Theorem 1.1
+Run the prediction stage of Section 3 with the learner of Section 7.2, and then Algorithm R with
+fresh randomness on the resulting prediction. We first bound the comparisons for exact random
+draws, and then implement the draws so that every run takes polynomial time while the expected
+number of comparisons grows by less than one.
+
+Comparisons. By Proposition 3.1 and Lemma 3.2, the prediction stage makes O(nJ) comparisons
+in expectation and leaves w wrong labels with Ew = O(nJ). By Theorem 8.1, the repair outputs
+π on every run and makes at most 2Ew + 4n + 5n ln(1 + m/n) comparisons in expectation. As
+J ≤ 1 + 33 ln(2 + m/n), the total is O(n log(2 + m/n)).
+
+                                                  18
+Model of computation. We count operations on words of O(log n) bits, and random bits
+separately; fair random bits are read one at a time. In round j every weight is a power of c:
+ai = c−(J−j)−8|s| and ti = c−(J−j)+8|s| with integer exponents of absolute value at most 2J. So
+all weights are rationals whose numerators and denominators have O(J) = O(log n) bits, sums of
+at most m of them have O(log n) bits over a common denominator, and the batch sizes mi (by
+comparing squares) and the pilot probabilities pi are computed exactly. Every number used by the
+algorithm, including R below, fits in O(1) words.
+
+Random draws. Every random choice of the algorithm is a uniform integer below some bound U
+with O(log n) bits: a sample proportional to rational weights (a uniform integer below the sum of
+their numerators over a common denominator, located by binary search among the prefix sums), a
+uniform cell, slot or peer, a pilot coin, or a step of a uniform random permutation in Algorithm R.
+Table 4 counts the draws: on every run there are at most
+
+                              R = J ⌈Cfit n⌉ + 203n + 144m + m + nm.
+                                                                
+
+
+A draw below U reads ⌈log2 U ⌉ fair bits and accepts their value if it is less than U ; such an attempt
+fails with probability less than 12 . Allow
+
+                               b = log2 (m + 1)(R + 1)          = O(log n)
+                                                          
+
+
+attempts per draw. If a draw exhausts them, abandon the run, compare all m edges, and output
+the topological order of their true directions, which is π.
+
+ Draws                        Number                     Reason
+ Fit samples                  ⌈Cfit n⌉ per round         Section 4.1
+ Batch cells and peers of     7Γn < 61n per round        at every class a training batch and two
+ records                                                 validation batches in each system, each family of
+                                                         batches with at most Γn cells (Section 4.2); one
+                                                         peer per record in the two second validations
+ Pilot coins                  m per round                one per left copy, and every copy has a cell
+ References                   b0 m = 143m per round      b0 per star, and every star has a cell
+ Deployment peers             2hn = 142n per round       h at every vertex in each system
+                                                                       |Nu |
+ Positions of random orders   m + nm in Algorithm R         u (|Nu | +   2 ), with |Nu | < n
+                                                         P                  
+
+
+         Table 4: The draws of a run. There are J rounds, so their number is at most R.
+
+
+Lemma 9.1 (the limit on attempts). The limit on attempts adds less than one comparison in
+expectation, and the algorithm still outputs π on every run. For the prediction stage alone, it does
+not increase the expected number of wrong predictions.
+
+Proof. Couple the algorithm with the one without the limit on the same random bits: the two
+coincide until a draw exhausts its attempts, and after that the limited one makes at most m
+further comparisons, since comparisons are cached. Conditional on the history before a draw that
+is reached, the draw exhausts its attempts with probability at most 2−b , and at most R draws
+are reached. So a run is abandoned with probability at most R2−b , and the limit adds at most
+mR2−b ≤ mR/((m + 1)(R + 1)) < 1 comparison in expectation. An abandoned run outputs π, as
+consecutive vertices of π are adjacent; for the prediction stage alone, it outputs the true directions,
+with no wrong prediction.
+
+
+                                                    19
+Time. A draw costs O(b + log n) = O(log n) operations and reads O(log2 n) bits, so the at most
+R = O(nm) draws cost O(nm log n) operations and read O(nm log2 n) = O(n3 log2 n) bits. Apart
+from the draws, a round computes the classes, the fit and the tables in O(m) operations. In each of
+its at most J/8 + 1 classes it makes at most N 2 = O(n2 ) head tests and sorts them topologically in
+O(n2 ), scans in O(N D) = O(n), sorts the bit vectors of at most 2n left copies, of length at most
+q ≤ 2n, in O(n2 log n), and applies the rank correction in O(fi ). A first validation adds at most
+maxg |Sg |2 ≤ 4n2 arcs for each of its at most mi ≤ n records, in O(n3 ), and computes depths in a
+graph with at most 2n nodes in O(n2 ). The second validations and the deployments cost O(n log n)
+per round, as their graphs have O(n log n) nodes and O(n) arcs. So the prediction stage makes
+O(n3 log2 n) operations. Algorithm R performs at most m + n + n2 ≤ 2n2 iterations (Theorem 8.1);
+with ≺A kept as a reachability matrix, an iteration takes O(n2 ) operations, and an admission
+updates the matrix in O(n2 ). So the repair makes O(n4 ) operations, and every run makes O(n4 )
+operations.
+    Together with Lemma 9.1, this proves Theorem 1.1.
+
+
+10     The lower bound
+Let h(G) be the number of Hamiltonian orders of G, that is, of orders of V in which consecutive
+vertices are adjacent.
+Lemma 10.1. Every randomized algorithm that always outputs π makes at least log2 h(G) compar-
+isons in expectation for some Hamiltonian order π.
+Proof. Fix the random bits. The algorithm becomes a binary decision tree in which distinct
+orders reach distinct leaves, since the output is determined by the answers. The depths d(π)
+satisfy π 2−d(π) ≤ 1, by Kraft’s inequality [CT06, Theorem 5.2.1]: for the leaves of a binary tree,
+       P
+
+   2       ≤ 1 by induction on the tree; so by Jensen’s inequality the average of d(π) over the h(G)
+P −depth
+
+orders is at least log2 h(G). Averaging over the random bits, the average over π of the expected
+number of comparisons is at least log2 h(G), and so is its maximum.
+Proof of Theorem 1.2. Let b = ⌊2m/(3n)⌋; then 3 ≤ b ≤ (n − 1)/3 because 5n ≤ m ≤ n(n − 1)/2.
+Split V into ⌊n/b⌋ blocks of b consecutive vertices and one block of the remaining fewer than b
+vertices; make every block a clique and join every two consecutive blocks completely. This graph has
+at most n(b − 1)/2 + nb ≤ 32 nb ≤ m edges; add arbitrary further edges to reach exactly m. Every
+order that lists the blocks in turn, each in any internal order, is Hamiltonian, so h(G) ≥ (b!)⌊n/b⌋ .
+As b⌊n/b⌋ ≥ n − b + 1 ≥ 23 n,
+                                                      2    1
+                                         log2 h(G) ≥ n · log2 b! .
+                                                      3    b
+Also m/n < 2 (b + 1), so log2 (2 + m/n) < log2 (1.5b + 3.5). It remains to check 23 · 1b log2 b! ≥
+                 3
+
+ 6 log2 (1.5b + 3.5) for all b ≥ 3. For 3 ≤ b ≤ 7 the two sides are (0.574, 0.500), (0.764, 0.541),
+ 1
+
+(0.921, 0.577), (1.055, 0.607) and (1.171, 0.635). For b ≥ 8, b! ≥ (b/e)b and 1.5b + 3.5 ≤ 2b, and
+ 3 (log2 b − log2 e) ≥ 6 (log2 b + 1) holds once log2 b ≥ 2.26. Lemma 10.1 finishes the proof.
+ 2                     1
+
+
+
+11     Open problems
+Instance optimality. For a fixed graph G, let h(G) be its number of Hamiltonian orders. By
+Lemma 10.1, every algorithm needs log2 h(G) comparisons on some order, and the bound of
+Theorem 1.1 is optimal only in the worst case over graphs with n vertices and m edges. On a path,
+for instance, one comparison suffices, while Theorem 1.1 gives O(n).
+
+                                                 20
+Conjecture 11.1. For every graph G, generalized sorting on G can be solved with O(log2 h(G) + n)
+comparisons in expectation.
+
+Degree sequences. Choosing the first vertex of an order and then each next vertex among the
+neighbours of the previous one shows h(G) ≤ n v deg v, so log2 h(G) ≤ log2 n + v log2 deg v. The
+                                                     Q                                  P
+
+repair of Section 8 already costs 2w+O( v log(2+deg v)), and an algorithm with O( v log(2+deg v))
+                                          P                                              P
+
+comparisons would be optimal on chains of cliques of arbitrary sizes b1 , . . . , br (blocks that are
+cliques, consecutive blocks completely joined, as in Section 10), where log2 h(G) ≥ v log2 deg v −
+                                                                                           P
+
+4.1n. Indeed, log2 h(G) ≥ i log2 bi ! ≥ i bi log2 (bi /e). A vertex of block i has degree less
+                                 P              P
+
+than 3 max(bi−1 , bi , bi+1 ), where the sizes of the nonexistent blocks 0 and r + 1 are read as 0,
+so log2 deg v ≤ log2 3 + log2 bi + log+2 (bi−1 /bi ) + log2 (bi+1 /bi ), where log2 x = max(0, log2 x) and
+                                                          +                       +
+
+log+2 0 =P 0. Since (log2 y)/y ≤ 1/(e ln 2) for y ≥ 1, b log+   2 (b /b) ≤ b /(e ln 2). Summing over the
+                                                                     ′       ′
+
+vertices, v log2 deg v ≤ log2 h(G) + (log2 3 + log2 e + 2/(e ln 2)) n, and the constant is less than
+4.09. Degrees alone cannot reach Conjecture 11.1, however:
+
+Proposition 11.2. Let 1 ≤ k ≤ n − 3. Every graph whose degree sequence has k entries n − 1
+and n − k entries k + 2 consists of k vertices adjacent to all others and a 2-regular graph on the
+remaining n − k vertices, and has log2 h(G) ≤ (k + 1) log2 n + (2k + 1) log2 (2k + 1) + k + 1.
+
+Proof. A vertex of degree n − 1 is adjacent to all others, so each of the other vertices has k such
+neighbours and two more among the other vertices; these form a 2-regular graph R. Removing the
+k hubs from a Hamiltonian order leaves at most k + 1 segments, each a path in R, and a cycle of R
+of length ℓ met by s segments contributes ℓ − s edges to them; so the order leaves exactly as many
+edges of R unused as it has segments, and these unused edges determine the segments. There are at
+most j≤k+1 n−k      ≤ nk+1 choices of them, at most (2k + 1)! orders of the segments and hubs, and
+      P
+                j
+2k+1 directions of the segments.
+
+    Such graphs exist for every 1 ≤ k ≤ n − 3 and have Hamiltonian orders: if the 2-regular
+graph is a single cycle, a path along it followed by the hubs is one. Take k = ⌈n/ log2 n⌉. Then
+(k + 1) log2 n ≤ n + 2 log2 n and (2k + 1) log2 (2k + 1) = O(k log n) = O(n), so log2 h(G) = O(n)
+by Proposition 11.2. On the other hand, n − k vertices have degree k + 2 > n/ log2 n, and
+m ≥ (n − k)(k + 2)/2; so v log2 deg v and n log2 (m/n) are both at least (1 − o(1)) n log2 n, and
+                           P
+
+both are at most n log2 n. These graphs are a natural first test case for Conjecture 11.1.
+
+Constants, simplicity and determinism. The constants of Theorem 1.1 are astronomical
+(Appendix A): the fit alone draws 2101 n samples per round, so the algorithm improves on comparing
+all edges only for astronomically large graphs. A simpler algorithm with moderate constants would
+be valuable. Whether O(n log n), or even Õ(n), comparisons can be achieved deterministically is
+open; [KPS26] asked the latter.
+
+
+
+
+                                                   21
+A     The constants
+Table 5 lists the constants, chosen in the order given.
+
+            Constant       Value             Role
+            b0             143               references per star in the rank correction (Section 5)
+            h              71                peers per owner in the deployment (Section 6)
+            τ              1/(72b0 )         scan threshold k = ⌊τ Di ⌋ (Section 5)
+            ξ              1/36              deviation in the generalization bound (Lemma 5.2)
+            C0             219               records per class, N = ⌈C0 (q + 1)⌉ (Section 5)
+            h0             ⌈288C0 /(eτ )⌉    bound on the expected number of pilots per star (Sec-
+                                             tion 5)
+            εfit           1/(80(2 + h0 ))   accuracy of the fit (Lemma 4.1)
+            Cfit           2101              samples of the fit, ⌈Cfit n⌉ (Lemma 4.1)
+            D∗             ⌈1/τ ⌉            smallest capacity treated by a correction (Section 4.2)
+            C1             8C0 /τ + 32       threshold below which incomplete classes are charged
+                                             to O(n) (Section 7.2)
+
+                                             Table 5: The constants.
+
+    Then k ≥ 1 whenever Di ≥ D∗ . The proofs use the following inequalities between the constants.
+
+• The four terms of the first bracket in the proof of Lemma 3.2 are at most 36    1
+                                                                                    : b04+1 = h+1
+                                                                                               2
+                                                                                                  = 36
+                                                                                                    1
+
+  by the choice of b0 and h, eτ h0 ≤ 36 by the choice of h0 , and (1 + h0 )2εfit < 40 .
+                              8C0    1                                              1
+
+
+• 2b0 τ = 36
+          1
+             , and δgen ≤ 36
+                          1
+                             for all q ≥ 1 (proof of Lemma 5.2); so ε1 ≤ 12
+                                                                         1
+                                                                            and the second bracket
+  is at most 9 .
+               1
+
+                       2
+• 2(5eCfit )n e−Cfit nεfit /8 ≤ εfit for all n ≥ 1, and Cfit ε2fit ≥ 2 (proof of Lemma 4.1).
+                                   16   16                         4
+• λ = 23 ( 32
+           33 ) + 3 ( 32 ) = 3·337 ·329 < 0.978 and Γ = 334 −324 = 137345 < 8.64 (Sections 3 and 4.1),
+               7  1 33 9    2·32 +33                      33       1185921
+
+  and the inequality for small b in the proof of Theorem 1.2.
+
+The ancillary script constants.py checks all of them numerically, and chains_of_cliques.py
+checks the inequality for chains of cliques in Section 11 on about 2 · 104 random and extreme
+sequences of block sizes, and against the exact h(G) for all chains with n ≤ 12. No attempt was
+made to make the constants small.
+
+
+B     Proofs of the tools
+This appendix proves the three facts and the uniform deviation lemma of Section 2.1.
+
+Proof of Fact 2.1. If X = k Xk with P(Xk = 1) = pk , then E2−X =                  k (1 − pk /2) ≤ e
+                                                                                                   −µ/2 , so by
+                               P                                                Q
+
+Markov’s inequality P(X ≤ µ/2) ≤ 2µ/2 e−µ/2 = e−(1−ln 2)µ/2 ≤ e−µ/8 .
+
+Proof of Fact 2.2. Repeated points add no traces, so let the points be distinct, and let         T ⊆ {0, 1}N
+                                                                                            N
+be the set of traces; no d + 1 coordinates are shattered by T . We show |T | ≤ j≤d j by induction
+                                                                                     P
+
+on N ; the case N = 0 is clear. Let T ′ be the set of restrictions of the elements of T to the first N − 1
+coordinates, and T ′′ ⊆ T ′ the set of those restrictions that extend to elements of T with both values
+of the last coordinate. Then |T | = |T ′ | + |T ′′ |, T ′ shatters no d + 1 coordinates, and T ′′ shatters no
+d coordinates, since adding the last coordinate to them would give d + 1 coordinates shattered by T ;
+
+
+                                                        22
+                                                          N −1 P
+for d = 0 this means that T ′′ is empty. By induction, |T | ≤  + j≤d−1 N j−1 = j≤d Nj .
+                                                                P            P      
+                                                            j    j≤d
+Finally, with x = d/N ≤ 1, xd j≤d Nj ≤ j≤d Nj xj ≤ (1 + x)N ≤ ed .
+                             P       P      
+
+
+Proof of Fact 2.3. If some zk is 0, no sign vector is realized. Otherwise the realized sign vectors
+correspond to the regions, that is, the connected components of the complement, of the arrangement
+A of the distinct hyperplanes among z1⊥ , . . . , zN
+                                                   ⊥ : each region is convex, the sign vector is constant
+
+on it, and different regions have different sign vectors. Let r(N, d) be the largest number of
+regions of an arrangement of at most N hyperplanes through 0 in Rd . Removing a hyperplane
+H from A merges two regions exactly when they are the two sides of a region R of A \ {H} that
+meets H, and R 7→ R ∩ H is a bijection from these regions to the regions of the arrangement
+that A \ {H} induces on H ∼   = Rd−1 , which consists of at most N − 1 hyperplanes through 0. So
+r(N, d) ≤ r(N   − 1, d) + r(N − 1, d − 1) for N, d ≥ 2, while r(1, d) = r(N, 1) = 2. The numbers
+         N −1
+2 j<d j satisfy this recursion with equality and have the same initial values, which proves the
+  P
+
+first bound; this is Cover’s count [Cov65], attained in general position. The second follows from
+Pascal’s rule, and the third is shown in the proof of Fact 2.2.
+
+Proof of Lemma 2.4. Take a second sample e′1 , . . . , e′N with frequencies D̂N
+                                                                              ′ . For a fixed C, D̂ ′ (Ω\C)
+                                                                                                   N
+has mean D(Ω \ C) and variance at most 4N , so by Chebyshev’s inequality it exceeds D(Ω \ C) − ξ/2
+                                            1
+
+with probability at least 1 − N1ξ2 ≥ 21 . Choosing a violating C as a function of the first sample, the
+probability in question is at most twice the probability that some C has D̂N
+                                                                           ′ (Ω\C)− D̂ (Ω\C) > ξ/2.
+                                                                                      N
+Swapping ek and ek independently with probability 2 preserves the joint law. For a fixed trace
+                     ′                                    1
+
+on the 2N points, the difference becomes N1 k εk ∆k with independent uniform signs εk and
+                                                  P
+
+fixed                                  λεk ∆k = cosh(λ∆ ) ≤ eλ2 /2 , Markov’s inequality applied to
+   P ∆k ∈ {−1, 0, 1}, and since Ee                        k
+                                                                               2    2         2
+eλ k εk ∆k with λ = ξ/2 bounds the probability that it exceeds ξ/2 by e−N ξ /4+N ξ /8 = e−N ξ /8 , as
+in Hoeffding’s inequality [Hoe63]. A union bound over at most ΠC (2N ) traces finishes the proof.
+
+
+AI disclosure
+OpenAI’s ChatGPT and Anthropic’s Claude assisted with developing and checking mathematical
+arguments, designing computational checks, and drafting and revising the text and figures. The
+authors are responsible for the final content.
+
+
+References
+[BF26]     Soheil Behnezhad and Shane Ferrante.            Generalized sorting via four-cycles, 2026.
+           arXiv:2611.06745.
+
+[Cov65]    Thomas M. Cover. Geometrical and statistical properties of systems of linear inequalities
+           with applications in pattern recognition. IEEE Transactions on Electronic Computers,
+           EC-14:326–334, 1965.
+
+[CT06]     Thomas M. Cover and Joy A. Thomas. Elements of Information Theory. Wiley, second
+           edition, 2006.
+
+[DM26]     Majid Daliri and Lester Mackey. Generalized sorting within an O(log log n) factor of
+           optimal, 2026. arXiv:2612.06291.
+
+
+
+
+                                                    23
+[HKK11] Zhiyi Huang, Sampath Kannan, and Sanjeev Khanna. Algorithms for the generalized
+        sorting problem. In Proceedings of the 52nd IEEE Annual Symposium on Foundations of
+        Computer Science (FOCS), pages 738–747, 2011. doi:10.1109/FOCS.2011.54.
+
+[Hoe63]   Wassily Hoeffding. Probability inequalities for sums of bounded random variables. Journal
+          of the American Statistical Association, 58:13–30, 1963.
+
+[KN21]    William Kuszmaul and Shyam Narayanan. Stochastic and worst-case generalized sorting
+          revisited. In Proceedings of the 62nd IEEE Annual Symposium on Foundations of
+          Computer Science (FOCS), 2021. arXiv:2111.07222.
+
+[KPS26]   Sanjeev Khanna, Aaron Putterman, and Junkai Song. A near-optimal generalized sorting
+          algorithm, 2026. arXiv:2611.08397.
+
+[LRSZ21] Pinyan Lu, Xuandi Ren, Enze Sun, and Yubo Zhang. Generalized sorting with predic-
+         tions. In Proceedings of the 4th Symposium on Simplicity in Algorithms (SOSA), 2021.
+         doi:10.1137/1.9781611976496.13; arXiv:2011.00172.
+
+[MU05]    Michael Mitzenmacher and Eli Upfal. Probability and Computing: Randomized Algorithms
+          and Probabilistic Analysis. Cambridge University Press, 2005.
+
+[Mum26] Brendan Mumey. Polynomial-time generalized sorting via compressed error isolation,
+        2026. arXiv:2612.06121.
+
+[Sau72]   Norbert Sauer. On the density of families of sets. Journal of Combinatorial Theory,
+          Series A, 13:145–147, 1972.
+
+[She72]   Saharon Shelah. A combinatorial problem; stability and order for models and theories in
+          infinitary languages. Pacific Journal of Mathematics, 41:247–261, 1972.
+
+
+
+
+                                                24
+
