@@ -1,4 +1,4 @@
-THE IDEA OF THIS README IS TO COMMUNICATE WHAT WE DID, AND WHAT ARE OUR PLANS (repo link https://github.com/msu-alglab/generalized-sorting)
+THE IDEA OF THIS README IS TO COMMUNICATE WHAT WE DID, AND WHAT ARE OUR PLANS 
 
 - (Did) How did we generate the results  
 - (Did) What the current lean formalization shows, and how we did it  
@@ -24,3 +24,5 @@ The authors stated in the paper, together with potential authors of previous res
 \#\# Lean formalization
 
 In addition to the paper, we provide an LLM generated Lean formalization of the query complexity for an earlier version of the paper. See \[lean\]. So far the query complexity bound is established but the running time is not.
+
+[Repo link](https://github.com/msu-alglab/generalized-sorting)
