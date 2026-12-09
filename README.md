@@ -1,11 +1,3 @@
-THE IDEA OF THIS README IS TO COMMUNICATE WHAT WE DID, AND WHAT ARE OUR PLANS 
-
-- (Did) How did we generate the results  
-- (Did) What the current lean formalization shows, and how we did it  
-- (Plan) Human intent to scrutinize and fully understand the claimed proof, prepare a carefully human-edited preprint for arXiv  
-- (Plan) Complete lean formalization (See README in lean subdirectory, 
-
-The AI Disclosure section in the paper will go right after the abstract and will contain a subset of this README
 
 \# Generalized Sorting in an optimal expected number of queries
 
