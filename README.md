@@ -18,4 +18,4 @@ The authors stated in the paper, together with potential authors of previous res
 In addition to the paper, we provide an LLM generated Lean formalization of the query complexity for an earlier version of the paper. See \[lean\]. So far the query complexity bound is established but the running time is not.
 
 [Repo link](https://github.com/msu-alglab/generalized-sorting)
-[Paper link](https://github.com/msu-alglab/generalized-sorting/blob/main/generalized_sorting.pdf)
+[Paper link](https://msu-alglab.github.io/generalized-sorting/generalized_sorting.pdf))
